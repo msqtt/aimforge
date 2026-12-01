@@ -40,14 +40,14 @@ export function initEffects() {
     m.visible = false;
     m.frustumCulled = false;
     world.scene.add(m);
-    sparks.push({ mesh: m, life: 0, vel: new THREE.Vector3() });
+    sparks.push({ mesh: m, life: 0, base: 0.03, vel: new THREE.Vector3() });
   }
   for (let i = 0; i < 16; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: impactTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     s.visible = false;
     s.renderOrder = 500;
     world.scene.add(s);
-    flashes.push({ sprite: s, life: 0 });
+    flashes.push({ sprite: s, life: 0, base: 0.3 });
   }
 }
 
@@ -77,6 +77,13 @@ function segDist(cam, a, b) {
   const t = len2 > 0 ? Math.max(0, Math.min(1, _to.subVectors(cam, a).dot(_ab) / len2)) : 0;
   _to.subVectors(cam, a).addScaledVector(_ab, -t);
   return _to.length();
+}
+
+// 任何叠加混合特效贴近相机时都会投影成糊满屏幕的色块（命中点随机、相机移动，故偶发）。
+// 按距离把特效的世界尺寸钳制到「投影不超过屏幕高度的 10%」，从根本上杜绝贴脸糊屏。
+const MAX_SCREEN_FRAC = 0.10;
+function projCap(dist) {
+  return MAX_SCREEN_FRAC * 2 * dist * Math.tan(world.camera.fov * Math.PI / 360);
 }
 
 export function spawnTracer(from, to, enemy = false, thick = 0.02) {
@@ -116,6 +123,7 @@ export function spawnSparks(point, count, color = 'wall', spreadVec) {
     s.mesh.position.copy(point);
     s.mesh.material = color === 'blood' ? sparkMatBlood : sparkMat;
     const sc = 0.02 + Math.random() * 0.03;
+    s.base = sc;
     s.mesh.scale.set(sc, sc, sc);
     s.vel.set((Math.random() - 0.5) * 4, Math.random() * 3.5, (Math.random() - 0.5) * 4);
     if (spreadVec) s.vel.addScaledVector(spreadVec, 2);
@@ -129,6 +137,7 @@ export function spawnImpactFlash(point, scale = 0.3) {
   const f = flashes.find(x => x.life <= 0);
   if (!f) return;
   f.sprite.position.copy(point);
+  f.base = scale;
   f.sprite.scale.set(scale, scale, 1);
   f.sprite.visible = true;
   f.life = 0.08;
@@ -164,7 +173,9 @@ export function updateEffects(dt) {
       s.mesh.position.addScaledVector(s.vel, dt);
       _to.subVectors(s.mesh.position, cam);
       const d = _to.length();
-      if (s.life <= 0 || d - 0.05 < SAFE || _to.dot(_fwd) < 0) { s.mesh.visible = false; s.life = 0; continue; }
+      const cs = Math.min(s.base, projCap(d));
+      s.mesh.scale.set(cs, cs, cs);
+      if (s.life <= 0 || d - cs < 0.4 || _to.dot(_fwd) < 0) { s.mesh.visible = false; s.life = 0; continue; }
       s.mesh.material.opacity = Math.min(1, s.life * 4);
     }
   }
@@ -173,7 +184,9 @@ export function updateEffects(dt) {
       f.life -= dt;
       _to.subVectors(f.sprite.position, cam);
       const d = _to.length();
-      if (f.life <= 0 || d - f.sprite.scale.x * 0.5 < SAFE || _to.dot(_fwd) < 0) f.sprite.visible = false;
+      const s = Math.min(f.base, projCap(d));
+      f.sprite.scale.set(s, s, 1);
+      if (f.life <= 0 || d - s * 0.5 < SAFE || _to.dot(_fwd) < 0) f.sprite.visible = false;
     }
   }
 }
@@ -218,10 +231,18 @@ export function updateDust(dt) {
   if (!dust) return;
   const arr = dust.geometry.attributes.position.array;
   const t = performance.now() / 1000;
+  const cp = world.camera.position;
   for (let i = 0; i < DUST_N; i++) {
     arr[i * 3 + 1] += dt * 0.14;
     arr[i * 3] += Math.sin(t * 0.4 + i * 1.7) * dt * 0.06;
     if (arr[i * 3 + 1] > 6.5) arr[i * 3 + 1] = 0;
+    // 尘粒贴近相机会投影成糊屏大色块：把进入 1.2m 内的尘粒重新撒到远处
+    const dx = arr[i * 3] - cp.x, dy = arr[i * 3 + 1] - cp.y, dz = arr[i * 3 + 2] - cp.z;
+    if (dx * dx + dy * dy + dz * dz < 1.44) {
+      arr[i * 3] = cp.x + (Math.random() - 0.5) * 40;
+      arr[i * 3 + 1] = Math.random() * 6;
+      arr[i * 3 + 2] = cp.z + (Math.random() - 0.5) * 40;
+    }
   }
   dust.geometry.attributes.position.needsUpdate = true;
 }

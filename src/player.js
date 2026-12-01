@@ -266,7 +266,7 @@ export function updatePlayer(dt, now, colliders) {
     vm.flash.getWorldPosition(_flashV);
     const fd = _flashV.distanceTo(world.camera.position);
     if (fd < 0.45) vm.flash.visible = false;
-    else { const fs = Math.min(0.22, fd * 0.2); vm.flash.scale.set(fs, fs, 1); }
+    else { const fs = Math.min(0.22, fd * 0.13); vm.flash.scale.set(fs, fs, 1); }
   }
   vm.flash.material.rotation = Math.random() * Math.PI;
   vm.flashLight.intensity = player.flashT > 0 ? 1.3 : 0;
