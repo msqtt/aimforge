@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIMFORGE · 枪火训练场 — WebGPU 战术射击</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0714'/%3E%3Cpath d='M16 4v8M16 20v8M4 16h8M20 16h8' stroke='%23a855f7' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23efeaf8'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="grain"></div>
+
+<!-- ============ 战斗 HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="dmg-vignette"></div>
+  <div id="invuln-glow"></div>
+  <div id="hit-dir"></div>
+
+  <div id="hud-top">
+    <div id="matchbar" class="ang">
+      <div class="mb-score you"><span id="score-you">0</span><em>你</em></div>
+      <div class="mb-mid"><span id="match-time">5:00</span><small id="match-target">目标 25 杀</small></div>
+      <div class="mb-score foe"><span id="score-foe">0</span><em id="foe-label">BOT</em></div>
+    </div>
+    <div id="trainbar" class="hidden">
+      <div class="tb-cell score"><span id="tb-score">0</span><em>分数</em></div>
+      <div class="tb-cell time"><span id="tb-time">60</span><em>剩余</em></div>
+      <div class="tb-cell acc"><span id="tb-acc">0%</span><em>命中率</em></div>
+    </div>
+  </div>
+
+  <div id="hud-left">
+    <canvas id="minimap" width="172" height="172"></canvas>
+    <div id="room-tag" class="ang hidden">房间 <b id="room-code-hud">----</b></div>
+    <div id="chatlog"></div>
+  </div>
+
+  <div id="killfeed"></div>
+
+  <div id="scope" class="hidden"><i class="sc-h"></i><i class="sc-v"></i><em class="sc-dot"></em></div>
+  <div id="crosshair">
+    <i class="ch-line ch-t"></i><i class="ch-line ch-b"></i>
+    <i class="ch-line ch-l"></i><i class="ch-line ch-r"></i>
+    <i class="ch-ring"></i><i class="ch-dot"></i>
+  </div>
+  <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+  <div id="killbanner"></div>
+  <div id="announce"></div>
+  <div id="dmg-numbers"></div>
+
+  <div id="train-drill-name" class="hidden">网格 3×3</div>
+  <div id="track-meter" class="hidden"><span class="tm-label">跟枪贴合</span><div class="tm-bar"><i id="tm-fill"></i></div></div>
+
+  <div id="hud-bottom">
+    <div id="healthpanel" class="ang">
+      <svg viewBox="0 0 24 24" class="hp-ico"><path d="M12 21s-7.5-4.7-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12c-2 4.3-9.5 9-9.5 9z" fill="currentColor"/></svg>
+      <div class="hp-body">
+        <div class="hp-num"><b id="hp-num">100</b><small>HP</small></div>
+        <div class="hp-bar"><i id="hp-fill"></i></div>
+      </div>
+      <div id="stance-tag">站立</div>
+      <div id="invuln-tag" class="hidden"><svg viewBox="0 0 24 24" class="iv-ico"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z" fill="currentColor"/></svg><span>无敌 <b id="invuln-num">2.5</b>s</span></div>
+    </div>
+    <div id="ammopanel" class="ang">
+      <div class="ammo-weapon"><b id="weapon-name">ARX 守卫</b><small id="weapon-mode">全自动 · 7.62</small></div>
+      <div class="ammo-num"><b id="ammo-mag">25</b><span>/</span><small id="ammo-res">∞</small></div>
+      <div id="reload-hint" class="hidden">按 <b id="rh-key">R</b> 换弹</div>
+    </div>
+  </div>
+
+  <div id="respawn" class="hidden">
+    <div class="rsp-inner ang">
+      <small>阵亡</small>
+      <h2 id="rsp-killer">被 夜枭 击杀</h2>
+      <div class="rsp-count"><b id="rsp-num">3</b><span>秒后重生</span></div>
+      <div class="rsp-bar"><i id="rsp-fill"></i></div>
+      <div class="rsp-loadout">
+        <div class="rsp-weapon"><small>主武器</small><span id="rsp-primary">ARX 守卫</span></div>
+        <div class="rsp-weapon"><small>副武器</small><span id="rsp-secondary">SHF 法官</span></div>
+      </div>
+      <p class="rsp-hint">按 <b>B</b> 打开换枪窗口 · 重生时装备所选武器 · 数字键 <b>1 / 2 / 3</b> 切换主 / 副 / 刀</p>
+    </div>
+  </div>
+
+  <div id="scoreboard" class="hidden">
+    <div class="sb-inner ang">
+      <header><h3>记分板</h3><span id="sb-mode">死斗 · 霓虹集市</span></header>
+      <table>
+        <thead><tr><th>#</th><th>玩家</th><th>击杀</th><th>死亡</th><th>爆头</th><th>命中率</th><th>延迟</th></tr></thead>
+        <tbody id="sb-body"></tbody>
+      </table>
+      <footer>按住 <b id="sb-keys">TAB</b> 查看 · <b>ESC</b> 菜单</footer>
+    </div>
+  </div>
+</div>
+
+<!-- 右上角常驻 -->
+<div id="topright">
+  <button id="btn-sound" class="icon-btn ang" title="声音开关">
+    <svg id="ico-sound-on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor"/><path d="M16 8a5 5 0 010 8M18.5 5.5a9 9 0 010 13" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    <svg id="ico-sound-off" class="hidden" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <div id="perf" class="ang"><span id="backend-badge">WebGPU</span><span id="fps">60</span><span id="ping" class="hidden">--ms</span><button id="btn-fullscreen" class="fs-btn" title="进入全屏" aria-pressed="false"><svg id="ico-fs-enter" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg id="ico-fs-exit" class="hidden" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+</div>
+
+<!-- ============ 主菜单 ============ -->
+<div id="mainmenu" class="menu">
+  <div class="menu-scrim"></div>
+  <header class="mm-head">
+    <div class="logo">
+      <svg viewBox="0 0 40 40" class="logo-mark"><path d="M20 3v10M20 27v10M3 20h10M27 20h10" stroke="#a855f7" stroke-width="3.4"/><circle cx="20" cy="20" r="4.4" fill="#efeaf8"/><circle cx="20" cy="20" r="12" stroke="#c084fc" stroke-width="1.4" fill="none" opacity=".5"/></svg>
+      <div class="logo-text"><h1>AIMFORGE</h1><span>枪火训练场 · WEBGPU 战术射击</span></div>
+    </div>
+    <div class="mm-stats" id="mm-stats">
+      <div><small>最佳命中率</small><b id="stat-acc">--</b></div>
+      <div><small>最佳爆头率</small><b id="stat-hs">--</b></div>
+      <div><small>总击杀</small><b id="stat-kills">0</b></div>
+      <div><small>场次</small><b id="stat-games">0</b></div>
+    </div>
+    <div class="mm-head-btns">
+      <button class="btn ghost" id="btn-help">操作说明</button>
+      <button class="btn ghost" id="btn-settings">设置</button>
+    </div>
+  </header>
+
+  <div class="mm-grid">
+    <section class="panel ang" id="mode-panel">
+      <h3 class="p-title">作战模式</h3>
+      <div class="mode-cards">
+        <button class="mode-card active" data-mode="solo">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" fill="currentColor"/><path d="M17 4l3 3-3 3" stroke="#a855f7" stroke-width="2" fill="none"/></svg>
+          <b>单人死斗</b><small>与 AI 机器人自由交火 · 练枪首选</small>
+        </button>
+        <button class="mode-card" data-mode="train">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" fill="none" opacity=".5"/><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.6" fill="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <b>练枪靶场</b><small>限时计分 · 六种专项训练 · 记录每次成绩</small>
+        </button>
+        <button class="mode-card" data-mode="online">
+          <svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3.4" fill="currentColor"/><circle cx="17" cy="9" r="3.4" fill="currentColor"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M12.5 20c0-3.3 2.2-6 5-6s5 2.7 5 6" fill="currentColor"/></svg>
+          <b>联机对战</b><small>创建 / 加入房间 · 真人 6 人死斗</small>
+        </button>
+      </div>
+      <div id="solo-opts">
+        <div class="opt-row"><label>BOT 难度</label>
+          <div class="seg" id="seg-diff">
+            <button data-v="0">新兵</button><button data-v="1" class="active">老兵</button><button data-v="2">精英</button>
+          </div>
+        </div>
+        <div class="opt-row"><label>BOT 数量</label>
+          <div class="stepper"><button id="bot-minus">−</button><b id="bot-count">4</b><button id="bot-plus">＋</button></div>
+        </div>
+      </div>
+      <div id="online-opts" class="hidden">
+        <div class="opt-row"><label>你的代号</label><input id="player-name" maxlength="12" placeholder="输入代号" value=""></div>
+        <p class="hint">联机需通过 <code>node server.js</code> 启动服务，局域网玩家访问同一地址即可加入。</p>
+      </div>
+      <div id="train-opts" class="hidden">
+        <div class="drill-list" id="train-drills"></div>
+        <div class="opt-row"><label>训练时长</label>
+          <div class="seg" id="seg-train-dur">
+            <button data-v="30">30s</button><button data-v="60" class="active">60s</button><button data-v="90">90s</button>
+          </div>
+        </div>
+        <div class="train-best-line"><span>当前项目最佳</span><b id="train-best">--</b></div>
+        <button class="btn ghost sm" id="btn-train-history">训练记录</button>
+      </div>
+    </section>
+
+    <section class="panel ang" id="map-panel">
+      <h3 class="p-title">选择地图 <small id="map-preview-name">霓虹集市</small></h3>
+      <div class="map-cards" id="map-cards"></div>
+    </section>
+
+    <section class="panel ang" id="loadout-panel">
+      <h3 class="p-title">主武器</h3>
+      <div class="weapon-list" id="weapon-list"></div>
+      <div class="loadout-note">副武器默认 <b>SHF 法官</b> 沙鹰 · 阵亡时按 <b>B</b> 打开换枪窗口 · 游戏中 <b>1 / 2 / 3</b> 切换主 / 副 / 刀</div>
+    </section>
+  </div>
+
+  <footer class="mm-foot">
+    <div class="mm-keys"><span><b id="mk-move">WASD</b> 移动</span><span><b id="mk-walk">L-SHIFT</b> 静步</span><span><b id="mk-crouch">L-CTRL</b> 蹲下</span><span><b id="mk-jump">空格</b> 跳跃</span><span><b id="mk-reload">R</b> 换弹</span><span><b id="mk-score">TAB</b> 记分板</span></div>
+    <button class="btn primary big" id="btn-start">
+      <span id="start-label">进入战场</span>
+      <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+    </button>
+  </footer>
+</div>
+
+<!-- ============ 联机入口 / 大厅 ============ -->
+<div id="netmenu" class="menu hidden">
+  <div class="menu-scrim"></div>
+  <div class="net-wrap">
+    <div class="panel ang net-entry" id="net-entry">
+      <h3 class="p-title">联机对战</h3>
+      <div class="opt-row"><label>你的代号</label><input id="net-name" maxlength="12" placeholder="输入代号"></div>
+      <div class="net-actions">
+        <button class="btn primary" id="btn-create">创建房间</button>
+        <div class="net-join">
+          <input id="join-code" maxlength="4" placeholder="房间码">
+          <button class="btn ghost" id="btn-join">加入</button>
+        </div>
+      </div>
+      <p class="hint" id="net-status">连接到服务器…</p>
+      <button class="btn ghost sm" id="btn-net-back">← 返回</button>
+    </div>
+
+    <div class="panel ang net-room hidden" id="net-room">
+      <header class="room-head">
+        <div><small>房间码</small><h2 id="room-code">----</h2></div>
+        <div class="room-map"><small>地图</small><b id="room-map-name">霓虹集市</b></div>
+        <button class="btn ghost sm" id="btn-leave">离开房间</button>
+      </header>
+      <div class="room-players" id="room-players"></div>
+      <div class="room-maps" id="room-maps"></div>
+      <div class="room-foot">
+        <span class="hint" id="room-hint">等待玩家…</span>
+        <button class="btn primary" id="btn-room-start">开始对战</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 设置 ============ -->
+<div id="settings" class="menu modal hidden">
+  <div class="menu-scrim"></div>
+  <div class="panel ang settings-panel">
+    <header class="p-head"><h3 class="p-title">设置</h3><button class="icon-btn" id="btn-settings-close">✕</button></header>
+    <div class="set-grid">
+      <div class="set-row"><label>鼠标灵敏度 <b id="v-sens">0.35</b></label><div class="sens-row"><input type="range" id="set-sens" min="0.05" max="10" step="0.01"><input type="number" id="set-sens-num" min="0.05" max="10" step="0.05" value="0.35" title="直接输入灵敏度"></div></div>
+      <div class="set-row"><label>视野 FOV <b id="v-fov">74</b></label><input type="range" id="set-fov" min="60" max="95" step="1"></div>
+      <div class="set-row"><label>音量 <b id="v-vol">80%</b></label><input type="range" id="set-vol" min="0" max="100" step="1"></div>
+      <div class="set-row"><label>画质</label>
+        <div class="seg" id="seg-quality"><button data-v="low">流畅</button><button data-v="med" class="active">均衡</button><button data-v="high">极致</button></div>
+      </div>
+      <div class="set-sec">准星工坊</div>
+      <div class="ch-editor">
+        <div class="ch-preview" id="ch-preview">
+          <div class="chp-target"><i class="chp-head"></i><i class="chp-body"></i></div>
+          <div id="crosshair-preview">
+            <i class="ch-line ch-t"></i><i class="ch-line ch-b"></i>
+            <i class="ch-line ch-l"></i><i class="ch-line ch-r"></i>
+            <i class="ch-ring"></i><i class="ch-dot"></i>
+          </div>
+          <span class="chp-tag">实时预览</span>
+        </div>
+        <div class="ch-controls">
+          <div class="set-row"><label>样式</label>
+            <div class="seg seg-sm" id="seg-chstyle"><button data-v="cross" class="active">十字</button><button data-v="crossdot">十字+点</button><button data-v="dot">圆点</button><button data-v="t">T 型</button><button data-v="circle">圆环</button></div>
+          </div>
+          <div class="set-row"><label>长度 <b id="v-chlen">9</b></label><input type="range" id="set-chlen" min="3" max="18" step="1"></div>
+          <div class="set-row"><label>粗细 <b id="v-chthick">2</b></label><input type="range" id="set-chthick" min="1" max="6" step="1"></div>
+          <div class="set-row"><label>间隙 <b id="v-chgap">5</b></label><input type="range" id="set-chgap" min="0" max="14" step="1"></div>
+          <div class="set-row"><label>不透明度 <b id="v-chopacity">100%</b></label><input type="range" id="set-chopacity" min="20" max="100" step="5"></div>
+          <div class="set-row duo">
+            <div><label>中心点</label><div class="seg" id="seg-dot"><button data-v="1" class="active">开</button><button data-v="0">关</button></div></div>
+            <div><label>描边</label><div class="seg" id="seg-outline"><button data-v="1" class="active">开</button><button data-v="0">关</button></div></div>
+          </div>
+          <div class="set-row"><label>颜色</label>
+            <div class="ch-color-row"><div class="swatches" id="ch-colors"></div><input type="color" id="ch-custom" title="自定义颜色"></div>
+          </div>
+        </div>
+      </div>
+      <div class="set-sec">敌人标识</div>
+      <div class="enemy-editor">
+        <div class="enemy-preview" id="enemy-preview">
+          <div class="ep-dummy"><i class="ep-head"></i><i class="ep-body"></i></div>
+          <span class="ep-tag">夜枭</span>
+          <span class="chp-tag">高光预览</span>
+        </div>
+        <div class="ch-controls">
+          <div class="set-row duo">
+            <div><label>高光描边</label><div class="seg" id="seg-enemyglow"><button data-v="1" class="active">开</button><button data-v="0">关</button></div></div>
+            <div><label>头顶名牌</label><div class="seg" id="seg-enemytags"><button data-v="1" class="active">开</button><button data-v="0">关</button></div></div>
+          </div>
+          <div class="set-row"><label>高光颜色</label>
+            <div class="ch-color-row"><div class="swatches" id="enemy-colors"></div><input type="color" id="enemy-custom" title="自定义高光颜色"></div>
+          </div>
+          <div class="hint">复活后获得 2.5 秒无敌护盾（描边闪烁），期间免疫伤害；击杀敌人掉落血包，拾取回复 40 HP。</div>
+        </div>
+      </div>
+      <div class="set-sec">按键绑定</div>
+      <div id="bind-grid"></div>
+      <div class="hint" id="bind-hint">点击键位后按下新按键 · 自动保存</div>
+      <div class="set-row"><label>渲染后端</label><div class="backend-info" id="backend-info">检测中…</div></div>
+    </div>
+    <footer class="set-foot"><button class="btn ghost sm" id="btn-reset-settings">恢复默认</button><span class="hint">设置自动保存</span></footer>
+  </div>
+</div>
+
+<!-- ============ 暂停 ============ -->
+<div id="pause" class="menu modal hidden">
+  <div class="menu-scrim"></div>
+  <div class="panel ang pause-panel">
+    <h3 class="p-title">已暂停</h3>
+    <div class="set-row"><label>鼠标灵敏度 <b id="v-sens2">0.35</b></label><div class="sens-row"><input type="range" id="set-sens2" min="0.05" max="10" step="0.01"><input type="number" id="set-sens2-num" min="0.05" max="10" step="0.05" value="0.35" title="直接输入灵敏度"></div></div>
+    <div class="pause-btns">
+      <button class="btn primary" id="btn-resume">继续战斗</button>
+      <button class="btn ghost" id="btn-pause-settings">设置</button>
+      <button class="btn ghost" id="btn-fullscreen-pause">进入全屏</button>
+      <button class="btn danger" id="btn-quit">离开对局</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 结算 ============ -->
+<div id="endscreen" class="menu hidden">
+  <div class="menu-scrim"></div>
+  <div class="end-wrap">
+    <div class="end-rank" id="end-rank">A</div>
+    <h2 id="end-title">对局结束</h2>
+    <p id="end-sub">霓虹集市 · 单人死斗</p>
+    <div class="end-stats" id="end-stats"></div>
+    <div class="end-train-note hidden" id="end-train-note"></div>
+    <div class="end-table panel ang" id="end-table"><table><thead><tr><th>#</th><th>玩家</th><th>击杀</th><th>死亡</th><th>爆头</th><th>命中率</th></tr></thead><tbody id="end-body"></tbody></table></div>
+    <div class="end-btns">
+      <button class="btn primary big" id="btn-again">再来一局</button>
+      <button class="btn ghost big" id="btn-end-menu">返回主菜单</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 操作说明 ============ -->
+<div id="help" class="menu modal hidden">
+  <div class="menu-scrim"></div>
+  <div class="panel ang help-panel">
+    <header class="p-head"><h3 class="p-title">操作说明</h3><button class="icon-btn" id="btn-help-close">✕</button></header>
+    <div class="help-grid">
+      <div><b id="hk-move">W A S D</b><span>移动</span></div>
+      <div><b>鼠标</b><span>视角 / 左键射击·轻击</span></div>
+      <div><b>右键</b><span>瞄准（狙击镜）/ 刀重击</span></div>
+      <div><b id="hk-walk">L-SHIFT</b><span>静步（无声）</span></div>
+      <div><b id="hk-crouch">L-CTRL</b><span>蹲下（更稳）</span></div>
+      <div><b id="hk-jump">空格</b><span>跳跃</span></div>
+      <div><b id="hk-reload">R</b><span>换弹</span></div>
+      <div><b id="hk-slots">1 / 2 / 3</b><span>主 / 副 / 刀</span></div>
+      <div><b id="hk-inspect">F</b><span>检视武器（含刀）</span></div>
+      <div><b>B</b><span>阵亡时打开换枪窗口</span></div>
+      <div><b id="hk-score">TAB</b><span>记分板</span></div>
+      <div><b>ESC</b><span>暂停菜单</span></div>
+    </div>
+    <div class="help-tips">
+      <h4>练枪要点</h4>
+      <p>· 急停射击：移动中松开方向键的瞬间开枪，精度最高。<br>· 点射优于扫射：前 3 发几乎无散布，连射会抬枪口，需要向下压枪。<br>· 爆头一击：步枪爆头可直接秒杀满血敌人。<br>· 蹲下与静步会显著降低散布；狙击枪开镜后精度极高。<br>· 持刀 / 副武器移速更快，主武器较慢；刀左键轻击、右键重击，均可检视。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 阵亡换枪窗口 ============ -->
+<div id="loadout" class="menu modal hidden">
+  <div class="menu-scrim"></div>
+  <div class="panel ang loadout-panel">
+    <header class="p-head"><h3 class="p-title">更换武器 <small>重生时装备</small></h3><button class="icon-btn" id="btn-loadout-close" title="关闭">✕</button></header>
+    <div class="lo-cols">
+      <section class="lo-col">
+        <h4 class="lo-label">主武器 <span>PRIMARY</span></h4>
+        <div class="weapon-list" id="lo-primary"></div>
+      </section>
+      <section class="lo-col">
+        <h4 class="lo-label">副武器 <span>SECONDARY</span></h4>
+        <div class="weapon-list" id="lo-secondary"></div>
+      </section>
+    </div>
+    <p class="loadout-note">点击卡片选择 · 按 <b>B</b> 或 <b>ESC</b> 关闭 · 近战刀始终携带（<b>3</b> 键拔出）</p>
+  </div>
+</div>
+
+<!-- ============ 训练记录 ============ -->
+<div id="train-history" class="menu modal hidden">
+  <div class="menu-scrim"></div>
+  <div class="panel ang history-panel">
+    <header class="p-head"><h3 class="p-title">训练记录 <small>最近 60 次</small></h3><button class="icon-btn" id="btn-history-close" title="关闭">✕</button></header>
+    <div class="hist-best" id="hist-best"></div>
+    <div id="hist-body"></div>
+    <div class="hist-foot">
+      <span class="hint">成绩保存在本机浏览器 · 突破最佳会高亮标记</span>
+      <button class="btn ghost sm" id="btn-history-clear">清空记录</button>
+    </div>
+  </div>
+</div>
+
+<div id="clickplay" class="hidden"><div class="cp-inner ang"><b>点击加入战斗</b><span>鼠标将被锁定 · ESC 暂停</span></div></div>
+<div id="toast"></div>
+<div id="touch-notice" class="hidden"><div class="panel ang"><h3>需要桌面浏览器</h3><p>AIMFORGE 是键鼠操作的第一人称射击训练场，请在电脑端使用 Chrome / Edge 打开，以获得 WebGPU 渲染与完整手感。</p></div></div>
+<div id="boot-error" class="hidden"><div class="panel ang"><h3>渲染初始化失败</h3><p id="boot-error-msg"></p><p>请使用最新版 Chrome / Edge，或确认浏览器已启用 WebGPU / WebGL2。</p></div></div>
+
+<script type="module" src="dist/bundle.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "aimforge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AIMFORGE — WebGPU tactical aim trainer with bots and online deathmatch",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --target=es2022 --outfile=dist/bundle.js --minify --sourcemap",
+    "dev": "esbuild src/main.js --bundle --format=esm --target=es2022 --outfile=dist/bundle.js --sourcemap --watch",
+    "start": "node server.js",
+    "test": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.2",
+    "puppeteer-core": "^25.19.0"
+  }
+}
