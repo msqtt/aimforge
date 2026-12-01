@@ -103,13 +103,14 @@ export async function initWorld(canvas, quality) {
   const post = new THREE.PostProcessing(renderer);
   const scenePass = pass(scene, camera);
   const sceneRaw = scenePass.getTextureNode('output');
-  // 全自动武器持续开火时，枪口焰（叠加混合）与近距枪口点光会产生 HDR 溢出像素（Inf/NaN）。
-  // 泛光的高斯模糊会把单个异常采样逐级扩散到整张纹理，sceneColor+bloom 随之整屏变 NaN，
-  // 输出退化为纯背景色块——即“画面被盖住”。这里把 NaN 归零、亮度钳制到有限值，
-  // 并对泛光结果再做一次 NaN 兜底，保证任何情况下画面都恒等于场景本色，绝不整屏糊死。
-  const sceneColor = min(select(sceneRaw.equal(sceneRaw), sceneRaw, vec4(0)), vec4(40));
+  // 贴脸打墙时枪口点光按平方反比衰减（distance→0）会算出 Inf/NaN 像素；泛光的高斯模糊
+  // 把单个异常采样逐级扩散到整张纹理，输出退化为纯色块——即“画面被盖住”。
+  // 关键：用「与有限阈值比较」判定非有限值，而非 x==x。NaN/Inf 与任何数比较都为 false，
+  // 且着色器编译器无法把范围比较（x<1e4）像 x==x 那样折叠成 true，故 select 必然把异常像素归零。
+  // 再把场景亮度与泛光贡献分别钳制到有限上限，杜绝任何高亮源经泛光扩散后把整屏糊成一片。
+  const sceneColor = max(min(select(sceneRaw.lessThan(vec4(1e4)), sceneRaw, vec4(0)), vec4(24)), vec4(0));
   const bloomNode = bloom(sceneColor, 0.5, 0.42, 0.82);
-  const bloomSafe = select(bloomNode.equal(bloomNode), bloomNode, vec4(0));
+  const bloomSafe = max(min(select(bloomNode.lessThan(vec4(1e4)), bloomNode, vec4(0)), vec4(3)), vec4(0));
   post.outputNode = sceneColor.add(bloomSafe);
   world.post = post;
   world.scenePass = scenePass;

@@ -269,7 +269,7 @@ export function updatePlayer(dt, now, colliders) {
     else { const fs = Math.min(0.22, fd * 0.2); vm.flash.scale.set(fs, fs, 1); }
   }
   vm.flash.material.rotation = Math.random() * Math.PI;
-  vm.flashLight.intensity = player.flashT > 0 ? 9 : 0;
+  vm.flashLight.intensity = player.flashT > 0 ? 1.3 : 0;
 
   return ev;
 }

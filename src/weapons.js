@@ -302,8 +302,10 @@ export function createViewModel(id) {
   flash.renderOrder = 999;
   g.add(flash);
 
-  const flashLight = new THREE.PointLight(0xffc070, 0, 7, 2);
-  flashLight.position.copy(muzzle.position);
+  // 枪口点光只做轻微近距补光：后退到枪口之后避免贴脸时光源落入墙面（distance→0）算出 Inf，
+  // 短照射范围 + 低强度防止近距墙面被照爆，经泛光扩散后整屏糊成一片色块。
+  const flashLight = new THREE.PointLight(0xffc070, 0, 2.5, 2);
+  flashLight.position.set(0, 0.005, muzzleZ + 0.3);
   g.add(flashLight);
 
   g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
