@@ -3,7 +3,7 @@ import { world, initWorld, setMap, renderFrame, setQuality, applyPerfTier } from
 import { buildMap, MAP_META } from './maps.js';
 import { settings, loadSettings, saveSettings, loadStats, recordMatch, loadTrainHistory, recordTrain, bestTrainScore } from './settings.js';
 import { initInput, requestLock, exitLock, isLocked, keys, mouse } from './input.js';
-import { player, resetPlayer, updatePlayer, updateView, damagePlayer, currentWeapon, switchSlot, INVULN_TIME } from './player.js';
+import { player, resetPlayer, updatePlayer, updateView, damagePlayer, currentWeapon, switchSlot, applyLoadout, INVULN_TIME } from './player.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, setInfiniteAmmo } from './weapons.js';
 import { createBot, updateBot, damageBot, removeBot, respawnBot } from './bots.js';
 import { createHumanoid, setTagHP, hitTest, setEnemyHighlight, setEnemyTags, proximityFade, updateTag } from './entities.js';
@@ -22,7 +22,7 @@ const RESPAWN_TIME = 3;
 const MATCH_TIME = 300;
 const TARGET = 25;
 
-const app = { state: 'boot', paused: false, match: null, orbitYaw: 0.6, respawnT: 0, bestStreak: 0, hsKills: 0, loadoutOpen: false };
+const app = { state: 'boot', paused: false, match: null, orbitYaw: 0.6, respawnT: 0, bestStreak: 0, hsKills: 0, loadoutOpen: false, restarting: false };
 
 const _origin = new THREE.Vector3();
 const _dir = new THREE.Vector3();
@@ -77,6 +77,7 @@ async function boot() {
   document.addEventListener('pointerlockerror', () => {
     if (app.state === 'match' && app.match && !app.match.over && !isLocked() && !app.loadoutOpen) {
       app.paused = true;
+      app.restarting = false;
       menus.setModal('pause', false);
       $('clickplay').classList.remove('hidden');
     }
@@ -656,12 +657,20 @@ function onLockChange(locked) {
   if (app.state !== 'match') return;
   if (locked) {
     app.paused = false;
+    app.restarting = false;
     menus.setModal('pause', false);
     menus.setModal('settings', false);
     $('clickplay').classList.add('hidden');
   } else if (!app.match.over && !app.loadoutOpen) {
     app.paused = true;
-    menus.setModal('pause', true);
+    if (app.restarting) {
+      // 靶场 ESC 重开：指针因 ESC 解锁后显示点击继续层，而非暂停窗
+      app.restarting = false;
+      menus.setModal('pause', false);
+      $('clickplay').classList.remove('hidden');
+    } else {
+      menus.setModal('pause', true);
+    }
   }
 }
 
@@ -684,12 +693,21 @@ function onKey(e) {
     e.preventDefault();
     hud.showScoreboard(true, scoreboardRows(), `${MAP_META[app.match.mapId].name} · ${app.match.mode === 'online' ? '联机死斗' : '单人死斗'}`);
   }
-  if (app.state === 'match' && app.match && !player.alive && app.respawnT > 0 && e.code === 'KeyB') {
+  const inTrain = app.match && app.match.mode === 'train';
+  if (app.state === 'match' && app.match && e.code === 'KeyB' && (inTrain || (!player.alive && app.respawnT > 0))) {
     if (app.loadoutOpen) closeLoadoutWindow(true);
     else openLoadoutWindow();
   }
   if (e.code === 'Escape') {
     if (app.loadoutOpen) { closeLoadoutWindow(true); return; }
+    const settingsOpen = !$('settings').classList.contains('hidden');
+    const helpOpen = !$('help').classList.contains('hidden');
+    if (settingsOpen || helpOpen) { menus.closeSettings(); menus.setModal('help', false); return; }
+    if (app.state === 'match' && inTrain && !app.match.over) {
+      app.restarting = true;
+      startTrain();
+      return;
+    }
     menus.closeSettings();
     menus.setModal('help', false);
   }
@@ -734,7 +752,13 @@ const api = {
   },
   onQuitMatch() { quitMatch(); },
   onLoadoutClose() { closeLoadoutWindow(true); },
-  onLoadoutChanged() { hud.refreshRespawnLoadout(); },
+  onLoadoutChanged() {
+    hud.refreshRespawnLoadout();
+    if (app.match && app.match.mode === 'train') {
+      applyLoadout(settings.weapon, settings.secondary);
+      audio.playSwitch();
+    }
+  },
   onAgain() {
     if (app.match && app.match.mode === 'online') {
       if (net.room && net.room.host === net.you) send({ t: 'start' });

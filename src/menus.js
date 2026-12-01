@@ -1,7 +1,7 @@
 import { settings, saveSettings, resetSettings, stats, CH_COLORS, ENEMY_COLORS, trainHistory, bestTrainScore, clearTrainHistory } from './settings.js';
 import { MAP_META, MAP_IDS, buildMap } from './maps.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS } from './weapons.js';
-import { DRILLS, DRILL_BY_ID } from './training.js';
+import { DRILLS, DRILL_BY_ID, refreshTargetSizes } from './training.js';
 import { world, setQuality } from './world.js';
 import { setEnemyHighlight, setEnemyTags } from './entities.js';
 import * as audio from './audio.js';
@@ -77,8 +77,9 @@ export function initMenus(callbacks) {
   bindRange('set-chopacity', 'v-chopacity', v => { settings.chOpacity = v / 100; applyCrosshair(); }, v => v + '%');
   bindSeg('seg-enemyglow', v => { settings.enemyGlow = v === '1'; applyEnemy(); saveSettings(); });
   bindSeg('seg-enemytags', v => { settings.enemyTags = v === '1'; applyEnemy(); saveSettings(); });
+  bindRange('set-targetsize', 'v-targetsize', v => { settings.targetSize = v / 100; refreshTargetSizes(); }, v => v + '%');
   $('btn-reset-settings').addEventListener('click', () => {
-    resetSettings(); syncSettingsUI(); setQuality(settings.quality); applyCrosshair(); applyEnemy();
+    resetSettings(); syncSettingsUI(); setQuality(settings.quality); applyCrosshair(); applyEnemy(); refreshTargetSizes();
     audio.setVolume(settings.vol); buildBindGrid(); buildEnemySwatches(); syncKeyHints(); audio.playUI();
   });
 
@@ -623,6 +624,7 @@ export function syncSettingsUI() {
   document.querySelectorAll('#enemy-colors button').forEach(x => x.classList.toggle('active', x.dataset.c === settings.enemyColor));
   document.querySelectorAll('#seg-enemyglow button').forEach(b => b.classList.toggle('active', (b.dataset.v === '1') === settings.enemyGlow));
   document.querySelectorAll('#seg-enemytags button').forEach(b => b.classList.toggle('active', (b.dataset.v === '1') === settings.enemyTags));
+  $('set-targetsize').value = Math.round(settings.targetSize * 100); $('v-targetsize').textContent = Math.round(settings.targetSize * 100) + '%';
   document.querySelectorAll('#seg-train-dur button').forEach(b => b.classList.toggle('active', +b.dataset.v === settings.trainDur));
   document.querySelectorAll('#train-drills .drill-card').forEach(b => b.classList.toggle('active', b.dataset.drill === settings.drill));
   updateTrainBest();

@@ -302,9 +302,10 @@ export function createViewModel(id) {
   flash.renderOrder = 999;
   g.add(flash);
 
-  // 枪口点光只做轻微近距补光：后退到枪口之后避免贴脸时光源落入墙面（distance→0）算出 Inf，
-  // 短照射范围 + 低强度防止近距墙面被照爆，经泛光扩散后整屏糊成一片色块。
-  const flashLight = new THREE.PointLight(0xffc070, 0, 2.5, 2);
+  // 枪口补光用 decay=0（距离窗衰减，无平方反比）：decay=2 时贴墙/掠射角下 1/d² 会无视强度
+  // 算出极亮像素（钳制后仍达上限），经泛光 mip 链扩散成整屏色块——即“打墙糊屏”。
+  // decay=0 在照射范围内均匀补光、边缘平滑淡出，既保留枪口火光质感又杜绝极亮热点。
+  const flashLight = new THREE.PointLight(0xffc070, 0, 2.5, 0);
   flashLight.position.set(0, 0.005, muzzleZ + 0.3);
   g.add(flashLight);
 

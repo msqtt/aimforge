@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { world } from './world.js';
 import { raySphere, raycastWorld } from './physics.js';
+import { settings } from './settings.js';
 
 // 练枪项目定义：纯靶场训练，无敌人反击，限时计分
 export const DRILLS = [
@@ -23,6 +24,13 @@ export const DRILL_BY_ID = Object.fromEntries(DRILLS.map(d => [d.id, d]));
 const sphereGeo = new THREE.SphereGeometry(1, 22, 16);
 const ringGeo = new THREE.TorusGeometry(1, 0.055, 8, 40);
 const coreGeo = new THREE.SphereGeometry(1, 16, 12);
+
+const SPAWN_DUR = 0.22;
+// 出生回弹：0→1 带轻微过冲，让靶标「弹出来」而非硬切，击碎后刷新清晰可感
+function easeOutBack(k) {
+  const c1 = 1.70158, c3 = c1 + 1, t = k - 1;
+  return 1 + c3 * t * t * t + c1 * t * t;
+}
 
 const TARGET_COLOR = '#0fb5ba';
 const TRACK_COLOR = '#f5a524';
@@ -186,14 +194,17 @@ function orientTargets(train) {
   for (const t of train.targets) t.group.lookAt(_p);
 }
 
-function addTarget(train, x, y, radius, color, opts) {
+function addTarget(train, x, y, baseRadius, color, opts) {
+  const radius = baseRadius * settings.targetSize;
   const group = makeTarget(radius, color);
   const pos = new THREE.Vector3();
   cellPos(x, y, pos);
   group.position.copy(pos);
+  group.scale.setScalar(0);
   world.scene.add(group);
   const t = {
-    group, pos, radius, x, y, alive: true, respawnT: 0, scale: 1,
+    group, pos, radius, baseRadius, x, y, alive: true, respawnT: 0, scale: 1,
+    spawnT: SPAWN_DUR, popT: 0,
     vx: 0, baseY: y, phase: Math.random() * Math.PI * 2, tracking: false,
     cell: opts.cell || null, color
   };
@@ -251,7 +262,8 @@ export function resolveTrainShot(origin, dir, match, maxDist = Infinity) {
 
 function popTarget(train, t) {
   t.alive = false;
-  t.respawnT = train.drill === 'six' ? 0.18 : 0.12;
+  // 六目标固定靶位：留足消失间隔，击碎后明显空出一拍再回弹刷新，避免「一直显示」
+  t.respawnT = train.drill === 'six' ? 0.5 : 0.12;
   t.popT = 0.14;
 }
 
@@ -274,6 +286,12 @@ export function updateTraining(dt, now, match) {
       t.respawnT -= dt;
       if (t.respawnT <= 0) respawnTarget(train, t);
       continue;
+    }
+    // 出生回弹动画
+    if (t.spawnT > 0) {
+      t.spawnT -= dt;
+      const k = Math.min(1, 1 - Math.max(0, t.spawnT) / SPAWN_DUR);
+      t.group.scale.setScalar(t.spawnT <= 0 ? 1 : Math.max(0, easeOutBack(k)));
     }
     // 移动靶
     if (id === 'dynamic') {
@@ -326,8 +344,9 @@ export function updateTraining(dt, now, match) {
 function respawnTarget(train, t) {
   const id = train.drill;
   if (id === 'six') {
-    // 固定靶位原地刷新
-    t.alive = true; t.group.visible = true; t.group.scale.setScalar(1); t.popT = 0;
+    // 固定靶位原地回弹刷新
+    t.alive = true; t.group.visible = true; t.popT = 0;
+    t.spawnT = SPAWN_DUR; t.group.scale.setScalar(0);
     return;
   }
   // 移除旧靶，按项目规则生成新靶
@@ -363,6 +382,17 @@ export function cleanupTraining(match) {
   match.train.targets = [];
   match.train = null;
   currentTrain = null;
+}
+
+// 设置中调整靶标大小：实时重算当前所有靶标的半径与外观（命中判定同步使用新半径）
+export function refreshTargetSizes() {
+  if (!currentTrain) return;
+  for (const t of currentTrain.targets) {
+    t.radius = t.baseRadius * settings.targetSize;
+    t.group.userData.core.scale.setScalar(t.radius * 0.42);
+    t.group.userData.ring.scale.setScalar(t.radius * 1.35);
+    t.group.userData.orb.scale.setScalar(t.radius);
+  }
 }
 
 export function trainAccuracy(train) {

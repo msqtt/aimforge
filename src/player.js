@@ -51,6 +51,15 @@ export function attachViewModel() {
 
 export function currentWeapon() { return player.slots[player.slot]; }
 
+// 靶场即时换枪：保留当前槽位，按新选择重建武器状态并切换视图模型
+export function applyLoadout(primaryId, secondaryId) {
+  const slot = player.slot;
+  player.slots = [makeWeaponState(primaryId), makeWeaponState(secondaryId), makeWeaponState('knife')];
+  player.slot = slot;
+  player.adsT = 0; player.switchT = 1; player.inspectT = 0; player.swingT = 0; player.swingHeavy = false;
+  attachViewModel();
+}
+
 export function switchSlot(n) {
   if (n === player.slot || !player.slots[n]) return;
   cancelReload(currentWeapon());

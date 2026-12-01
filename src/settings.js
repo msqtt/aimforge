@@ -28,6 +28,7 @@ export const DEFAULTS = {
   map: 'neon',
   drill: 'grid3',
   trainDur: 60,
+  targetSize: 0.7,
   name: '',
   binds: {
     forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
