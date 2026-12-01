@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { pass, mix, smoothstep, pow, max, min, select, vec4, positionWorld, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 
 export const world = {
   renderer: null, scene: null, camera: null, sun: null, hemi: null,
@@ -101,17 +102,19 @@ export async function initWorld(canvas, quality) {
 
   // 后期：泛光
   const post = new THREE.PostProcessing(renderer);
-  const scenePass = pass(scene, camera);
+  // 关键：场景 pass 必须单采样（samples:0）。渲染器默认 MSAA=4，场景先渲到多重采样纹理、
+  // 再在 pass 结束时 resolve 到单采样纹理供泛光采样。部分真实 GPU 驱动在高负载（开火特效增多、
+  // 相机快速转向）下 resolve 会偶发失败，使单采样纹理停留在清屏色（=scene.background），
+  // 整屏被纯色盖住——即用户反馈的“打墙糊屏”。单采样无 resolve 步骤，从根本上杜绝该竞态。
+  // 边缘抗锯齿改由末端 FXAA 承担（无 MSAA resolve，稳定）。
+  const scenePass = pass(scene, camera, { samples: 0 });
   const sceneRaw = scenePass.getTextureNode('output');
-  // 贴脸打墙时枪口点光按平方反比衰减（distance→0）会算出 Inf/NaN 像素；泛光的高斯模糊
-  // 把单个异常采样逐级扩散到整张纹理，输出退化为纯色块——即“画面被盖住”。
-  // 关键：用「与有限阈值比较」判定非有限值，而非 x==x。NaN/Inf 与任何数比较都为 false，
-  // 且着色器编译器无法把范围比较（x<1e4）像 x==x 那样折叠成 true，故 select 必然把异常像素归零。
+  // 非有限像素防护：用「与有限阈值比较」判定（NaN/Inf 与任何数比较都为 false，编译器无法折叠），
   // 再把场景亮度与泛光贡献分别钳制到有限上限，杜绝任何高亮源经泛光扩散后把整屏糊成一片。
   const sceneColor = max(min(select(sceneRaw.lessThan(vec4(1e4)), sceneRaw, vec4(0)), vec4(24)), vec4(0));
   const bloomNode = bloom(sceneColor, 0.5, 0.42, 0.82);
   const bloomSafe = max(min(select(bloomNode.lessThan(vec4(1e4)), bloomNode, vec4(0)), vec4(3)), vec4(0));
-  post.outputNode = sceneColor.add(bloomSafe);
+  post.outputNode = fxaa(sceneColor.add(bloomSafe));
   world.post = post;
   world.scenePass = scenePass;
   world.bloomNode = bloomNode;
