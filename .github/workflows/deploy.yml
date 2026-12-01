@@ -31,6 +31,8 @@ jobs:
           mkdir -p public/dist
           cp dist/bundle.js public/dist/bundle.js
           cp dist/bundle.js.map public/dist/bundle.js.map
+          cp index.html public/index.html
+          cp styles.css public/styles.css
 
       - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v3

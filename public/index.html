@@ -179,7 +179,7 @@
     <section class="panel ang" id="loadout-panel">
       <h3 class="p-title">主武器</h3>
       <div class="weapon-list" id="weapon-list"></div>
-      <div class="loadout-note">副武器默认 <b>SHF 法官</b> 沙鹰 · 阵亡时按 <b>B</b> 打开换枪窗口 · 游戏中 <b>1 / 2 / 3</b> 切换主 / 副 / 刀</div>
+      <div class="loadout-note">副武器默认 <b>SHF 法官</b> 沙鹰 · 阵亡或靶场中按 <b>B</b> 打开换枪窗口 · 游戏中 <b>1 / 2 / 3</b> 切换主 / 副 / 刀</div>
     </section>
   </div>
 
@@ -284,6 +284,9 @@
           <div class="hint">复活后获得 2.5 秒无敌护盾（描边闪烁），期间免疫伤害；击杀敌人掉落血包，拾取回复 40 HP。</div>
         </div>
       </div>
+      <div class="set-sec">靶场训练</div>
+      <div class="set-row"><label>靶标大小 <b id="v-targetsize">70%</b></label><input type="range" id="set-targetsize" min="40" max="150" step="5"></div>
+      <div class="hint">调整靶场中所有靶标球体的大小 · 拖动即时生效 · 100% 为标准尺寸</div>
       <div class="set-sec">按键绑定</div>
       <div id="bind-grid"></div>
       <div class="hint" id="bind-hint">点击键位后按下新按键 · 自动保存</div>
@@ -340,9 +343,9 @@
       <div><b id="hk-reload">R</b><span>换弹</span></div>
       <div><b id="hk-slots">1 / 2 / 3</b><span>主 / 副 / 刀</span></div>
       <div><b id="hk-inspect">F</b><span>检视武器（含刀）</span></div>
-      <div><b>B</b><span>阵亡时打开换枪窗口</span></div>
+      <div><b>B</b><span>打开换枪窗口（靶场随时）</span></div>
       <div><b id="hk-score">TAB</b><span>记分板</span></div>
-      <div><b>ESC</b><span>暂停菜单</span></div>
+      <div><b>ESC</b><span>暂停菜单 · 靶场重新开始</span></div>
     </div>
     <div class="help-tips">
       <h4>练枪要点</h4>
@@ -366,7 +369,7 @@
         <div class="weapon-list" id="lo-secondary"></div>
       </section>
     </div>
-    <p class="loadout-note">点击卡片选择 · 按 <b>B</b> 或 <b>ESC</b> 关闭 · 近战刀始终携带（<b>3</b> 键拔出）</p>
+    <p class="loadout-note">点击卡片选择 · 按 <b>B</b> 或 <b>ESC</b> 关闭 · 靶场中即时装备 · 近战刀始终携带（<b>3</b> 键拔出）</p>
   </div>
 </div>
 
