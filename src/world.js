@@ -9,7 +9,7 @@ export const world = {
   sky: null, skyUniforms: null,
   mapGroup: null, mapData: null,
   isWebGPU: false, quality: 'med', backendReason: '',
-  _pixelRatio: 1, _perfTier: 0, _bloomOn: true, _bloomBroken: false
+  _pixelRatio: 1, _perfTier: 0, _bloomOn: true, _bloomBroken: false, _directRender: false
 };
 
 const sharedBox = new THREE.BoxGeometry(1, 1, 1);
@@ -60,6 +60,13 @@ export async function initWorld(canvas, quality) {
   const renderer = await acquireRenderer(canvas);
   world.renderer = renderer;
   world.isWebGPU = !!renderer.backend.isWebGPUBackend;
+  // WebGPU 后端直接渲染到画布（单 pass、无渲染目标、无 pass 间纹理屏障）。
+  // 多 pass 后期链路（场景→RT→泛光 mip 链→FXAA→输出帧缓冲）依赖 pass 间纹理屏障，
+  // 部分真实 GPU 驱动在高负载（开火特效增多、相机快速转向、掠射地板/角落）下屏障偶发失败，
+  // 使场景 pass 输出停在清屏色＝整屏被纯色盖住；且 WebGPU 校验错误是异步的，renderFrame 的
+  // try/catch 抓不到，无法自动降级。这是历次修复中唯一从未改动的组件，故从结构上移除它。
+  // WebGL2 后端 API 稳定、错误同步可捕获，保留完整泛光后期。
+  world._directRender = world.isWebGPU;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.18;
   renderer.shadowMap.enabled = true;
@@ -169,7 +176,7 @@ function applyPerf() {
   const t = world._perfTier;
   const r = world.renderer;
   const scale = t >= 3 ? 0.5 : t >= 2 ? 0.72 : 1;
-  world._bloomOn = world.quality !== 'low' && t < 1 && !world._bloomBroken;
+  world._bloomOn = world.quality !== 'low' && t < 1 && !world._bloomBroken && !world._directRender;
   r.setPixelRatio(world._pixelRatio * scale);
   resize();
 }
