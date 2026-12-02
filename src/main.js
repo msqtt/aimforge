@@ -743,6 +743,14 @@ const api = {
   },
   onMapPreview(id) { if (app.state === 'menu' || app.state === 'end') loadPreviewMap(id); },
   inMatchPaused() { return app.state === 'match' && app.paused && app.match && !app.match.over; },
+  inMatchTrain() { return !!(app.state === 'match' && app.match && app.match.mode === 'train' && !app.match.over); },
+  onRestartTrain() {
+    if (!app.match || app.match.mode !== 'train') return;
+    app.paused = false;
+    app.restarting = false;
+    menus.setModal('pause', false);
+    startTrain();
+  },
   onResume() {
     audio.unlockAudio();
     app.paused = false;

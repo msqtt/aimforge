@@ -16,7 +16,13 @@ const MODALS = ['settings', 'pause', 'help', 'loadout', 'train-history'];
 export function showMenu(id) {
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
 }
-export function setModal(id, v) { $(id).classList.toggle('hidden', !v); }
+export function setModal(id, v) {
+  $(id).classList.toggle('hidden', !v);
+  if (id === 'pause' && v) {
+    const r = $('btn-restart');
+    if (r) r.classList.toggle('hidden', !(api && api.inMatchTrain && api.inMatchTrain()));
+  }
+}
 export function anyModalOpen() { return MODALS.some(m => !$(m).classList.contains('hidden')); }
 
 export function initMenus(callbacks) {
@@ -85,6 +91,7 @@ export function initMenus(callbacks) {
 
   // 暂停
   $('btn-resume').addEventListener('click', () => api.onResume());
+  $('btn-restart').addEventListener('click', () => { audio.playUI(); api.onRestartTrain(); });
   $('btn-pause-settings').addEventListener('click', () => { setModal('pause', false); syncSettingsUI(); setModal('settings', true); audio.playUI(); });
   $('btn-quit').addEventListener('click', () => api.onQuitMatch());
 
