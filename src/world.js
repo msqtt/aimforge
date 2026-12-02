@@ -19,7 +19,13 @@ export { sharedBox };
 // three 默认会请求适配器支持的全部特性，部分驱动会因此 requestDevice 失败而静默回退 WebGL2。
 // 同时记录回退原因，便于在 UI 中向用户说明（安全上下文 / 浏览器 / 驱动）。
 async function acquireRenderer(canvas) {
-  const base = { canvas, antialias: true, powerPreference: 'high-performance' };
+  // 关键：antialias 必须为 false 且 samples=0。renderer.samples 会作为「输出帧缓冲」
+  // （_getFrameBufferTarget，做色调映射/色彩空间转换的那一步）的默认采样数；antialias:true
+  // 时它=4，导致每帧最终输出都渲到 4x MSAA 纹理再 resolve 到屏幕。部分真实 GPU 驱动在高负载
+  // （开火特效增多、相机快速转向）下该 resolve 偶发失败，使输出停留在清屏色＝整屏被纯色盖住。
+  // 之前只关了场景 pass 的 MSAA，漏了这条输出 resolve。此处彻底关闭全链路 MSAA，
+  // 边缘抗锯齿由末端 FXAA 承担（无 resolve，稳定）。
+  const base = { canvas, antialias: false, samples: 0, powerPreference: 'high-performance' };
   world.backendReason = '';
   if (!window.isSecureContext) {
     world.backendReason = '当前不是安全上下文（file:// 直接打开，或非 localhost 的 http 地址）。WebGPU 仅在 HTTPS 或 localhost 下可用——请运行 npm start 后访问 http://localhost:8080。';
